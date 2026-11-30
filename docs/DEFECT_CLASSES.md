@@ -675,8 +675,8 @@ nouvelle s'ajoute ici, dans la PR du correctif qui la découvre.
     qui ne fait que retrouver un constat déjà déposé, est reportée
     (sortie 0) ; seules N passes coupées de suite sont un échec. Passage :
     `bin/bounded-pass` (N : sa constante `DEFER_LIMIT`), par lequel passent
-    `convoy-parent-sweep`, `planning-artifacts-close`, `factory-watchdog` et
-    `pr-autopilot` ; un constat déjà déposé reste hors passage.
+    `convoy-parent-sweep`, `planning-artifacts-close`, `factory-watchdog`,
+    `pr-autopilot` et l'ordre `escalation-door-sweep` (sortie 75, af-tw0c9i) ; un constat déjà déposé reste hors passage.
   - `S.watchdog-stall` : Le gardien signale un ticket sans suite si et
     seulement si personne ne le fait bouger ni ne l'attend par choix de
     Benjamin. Passage : `assess_ticket` de `lib/factory_watchdog.py`, avec

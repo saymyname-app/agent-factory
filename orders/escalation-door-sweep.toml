@@ -3,11 +3,16 @@ description = "Promote every Mayor-first escalation still unresolved 2 hours aft
 trigger = "condition"
 interval = "15m"
 check = "/home/benja/agent-factory/orders/lib/orders-restart-stagger.sh escalation-door-sweep 900"
-exec = "/home/benja/agent-factory/bin/order-pause gate escalation-door-sweep -- /home/benja/agent-factory/bin/escalation-door sweep"
+exec = "/home/benja/agent-factory/bin/order-pause gate escalation-door-sweep -- /home/benja/agent-factory/bin/bounded-pass escalation-door-sweep --budget 150 --deferred-exit 75 -- /home/benja/agent-factory/bin/escalation-door sweep"
 # One full list, then one action-time revalidation + write + mail per due page.
 # tests/escalation-door-test.sh holds this operation budget under slow calls;
 # lock contention is an explicit exit-75 deferral retried on the next pass.
 # af-kvi78c: 87 s at a load of 9 (22/11), list 13 to 45 s by itself, so 60 s
 # killed it. The sweep starts no page past 90 s, list included; 180 s = gate
 # + 10 s lock wait + 90 s + the page in flight (three calls).
+# af-tw0c9i (S.load-cut): exit 75 -- the door held by another escalation, or
+# the tracker dropping the list under load (6 failures in 3h on 30/11) -- was
+# recorded as an order failure. bin/bounded-pass counts it as a cut pass
+# (exit 0); DEFER_LIMIT in a row fail the order. Its 150 s budget + 5 s kill
+# grace stays under 180 s minus the gate's tracker read (up to 20 s).
 timeout = "180s"
