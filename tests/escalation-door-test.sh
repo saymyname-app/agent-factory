@@ -575,6 +575,34 @@ exec 8>&-
 [[ $lock_status -eq 75 ]] \
   || { echo "$lock_out" >&2; fail "a sweep contending for the door must defer with exit 75"; }
 
+# A tracker that drops the list under load (Dolt "i/o timeout", af-tw0c9i)
+# defers the pass the same way: nothing was read, nothing is lost.
+TESTS_RUN=$((TESTS_RUN + 1))
+down_gc="$TEST_TMP/down-gc"
+cat >"$down_gc" <<DOWN
+#!/usr/bin/env bash
+if [[ \${1:-} == bd && \${2:-} == list ]]; then
+  echo 'Error: search count issues: invalid connection' >&2
+  exit 1
+fi
+exec "$FIXTURE" "\$@"
+DOWN
+chmod +x "$down_gc"
+set +e
+down_out=$(GC_BIN="$down_gc" ED_BEAD_DIR="$TEST_TMP/beads" ED_CALL_LOG="$TEST_TMP/calls.log" \
+  ESCALATION_DOOR_LOCK_FILE="$TEST_TMP/lock" "$SCRIPT" sweep 2>&1)
+down_status=$?
+set -e
+[[ $down_status -eq 75 && $down_out == *"SWEPT: NOT RUN"* ]] \
+  || { echo "$down_out" >&2; fail "a sweep whose list the tracker dropped must defer with exit 75"; }
+
+# Exit 75 is a deferral only because the order counts it as a cut pass.
+TESTS_RUN=$((TESTS_RUN + 1))
+order_exec=$(python3 -c 'import sys, tomllib; print(tomllib.load(open(sys.argv[1], "rb"))["order"]["exec"])' \
+  "$ROOT/orders/escalation-door-sweep.toml")
+[[ $order_exec == *"/bin/bounded-pass escalation-door-sweep "*"--deferred-exit 75 -- "*"/bin/escalation-door sweep" ]] \
+  || fail "the escalation-door-sweep order must run the sweep through bounded-pass --deferred-exit 75: $order_exec"
+
 # A loaded tracker must not make one due promotion consume the order's whole
 # deadline while another, not-yet-due page waits behind it. The fixture blocks
 # any sixth tracker call beyond this scenario's deterministic operation budget:

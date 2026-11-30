@@ -130,9 +130,11 @@
 #                              page that is due or can be cleared: a settled
 #                              or not-yet-due one costs nothing (af-io8tb7,
 #                              af-kj34b5). If another escalation owns the
-#                              door, exits 75 so the periodic order retries
-#                              without reporting ordinary serialization as
-#                              a chronic failure. Starts no page once
+#                              door, or the tracker does not answer the
+#                              list (af-tw0c9i), exits 75: the order runs it
+#                              through bin/bounded-pass --deferred-exit 75,
+#                              which defers it and fails the order only
+#                              after DEFER_LIMIT in a row. Starts no page once
 #                              $ESCALATION_DOOR_SWEEP_BUDGET_SECONDS (90),
 #                              list included, are spent: the rest waits for
 #                              the next pass (af-kvi78c).
@@ -500,8 +502,15 @@ cmd_sweep() {
   now=$(now_epoch)
   # --limit 0: `bd list` stops at 50 beads by default, and this list only
   # grows (below).
-  due_json=$("$GC_BIN" bd list --all --limit 0 --has-metadata-key gc.escalation_mayor_paged_at --json 2>/dev/null) \
-    || die "Could not list Mayor-first escalations."
+  # af-tw0c9i: under load this whole-history list is the store's heaviest
+  # read and Dolt drops it ("i/o timeout", "invalid connection"), 6 passes
+  # out of 24 on 30/11. Nothing was read, so nothing is lost: the pass is
+  # deferred like lock contention, and the order's bin/bounded-pass fails it
+  # only after DEFER_LIMIT such passes in a row (S.load-cut).
+  if ! due_json=$("$GC_BIN" bd list --all --limit 0 --has-metadata-key gc.escalation_mayor_paged_at --json 2>/dev/null); then
+    printf 'SWEPT: NOT RUN -- the tracker did not answer the list of Mayor-first escalations; retry next pass\n'
+    exit 75
+  fi
   [[ -n $due_json ]] || due_json='[]'
   local count=0
   while IFS= read -r listed_issue; do
